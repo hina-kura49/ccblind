@@ -1,6 +1,6 @@
 [project]
 name = "ccblind"
-version = "0.2.0"
+version = "0.2.1"
 description = "Find AI signatures in your commits before you push."
 readme = "README.md"
 license = "MIT"

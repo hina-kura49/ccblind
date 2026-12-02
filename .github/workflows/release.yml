@@ -1,0 +1,112 @@
+# Builds the universal CCBlindBar.app (the menu bar app) and publishes it to a GitHub Release when a
+# version tag is pushed.
+#
+#   git tag v0.2.1 && git push origin v0.2.1
+#
+# Without signing secrets the app is ad-hoc signed (not notarized). When the secrets below are set, the
+# same job signs CCBlindBar.app with the Developer ID (hardened runtime), notarizes and staples it.
+#   MACOS_CERT_P12_BASE64, MACOS_CERT_PASSWORD, KEYCHAIN_PASSWORD           (signing)
+#   NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_P8_BASE64                   (notarization)
+# The command-line tool is installed with pipx from git, so the release carries only the app.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      SIGNING: ${{ secrets.MACOS_CERT_P12_BASE64 != '' && secrets.MACOS_CERT_PASSWORD != '' && secrets.KEYCHAIN_PASSWORD != '' }}
+      NOTARY: ${{ secrets.NOTARY_KEY_ID != '' && secrets.NOTARY_ISSUER_ID != '' && secrets.NOTARY_KEY_P8_BASE64 != '' }}
+    outputs:
+      notarized: ${{ steps.mode.outputs.notarized }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          want="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/ccblind/__init__.py)"
+          proj="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)"
+          test "v$want" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != __version__ $want"; exit 1; }
+          test "$proj" = "$want" || { echo "pyproject version $proj != __version__ $want"; exit 1; }
+      - name: Signing mode
+        id: mode
+        run: |
+          if [ "$SIGNING" = true ] && [ "$NOTARY" = true ]; then
+            echo "notarized=true" >> "$GITHUB_OUTPUT"; echo "Developer ID signing + notarization"
+          elif [ "$SIGNING" = true ]; then
+            echo "notarized=false" >> "$GITHUB_OUTPUT"; echo "::warning::Signing secrets set but NOTARY_* missing: signed, not notarized"
+          else
+            echo "notarized=false" >> "$GITHUB_OUTPUT"; echo "::warning::No signing secrets: ad-hoc signed build, not notarized"
+          fi
+      - name: Import the Developer ID certificate
+        if: env.SIGNING == 'true'
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: ./scripts/signing/import-cert.sh
+      # SIGN_IDENTITY comes from the import step; without it make-app.sh signs ad-hoc.
+      - name: Build the app
+        env:
+          ARCHS: universal
+          ZIP: "1"
+          NOTARIZE: ${{ steps.mode.outputs.notarized == 'true' && '1' || '0' }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+        run: ./macos/make-app.sh
+      - name: Verify the signature
+        env:
+          NOTARIZED: ${{ steps.mode.outputs.notarized }}
+        run: |
+          codesign -dv --verbose=2 macos/CCBlindBar.app 2>&1 | grep -E "Authority|TeamIdentifier|Timestamp|flags" || true
+          lipo -archs macos/CCBlindBar.app/Contents/MacOS/CCBlindBar
+          if [ "$NOTARIZED" = true ]; then
+            spctl -a -vv -t exec macos/CCBlindBar.app
+            xcrun stapler validate macos/CCBlindBar.app
+          fi
+          (cd macos/dist && shasum -a 256 -c ./*.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: macos/dist/CCBlindBar-*-macOS.zip*
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTARIZED: ${{ needs.build.outputs.notarized }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          NOTES="Install the command-line tool with \`pipx install git+https://github.com/hina-kura49/ccblind\` and run \`ccblind install --global\`.
+          Then run \`ccblind app\`, or download **CCBlindBar-$V-macOS.zip**, unzip it and move CCBlindBar.app to Applications (macOS 14+, Apple silicon and Intel)."
+          if [ "$NOTARIZED" = true ]; then
+            NOTES="$NOTES
+
+          CCBlindBar is signed with a Developer ID and notarized by Apple, so it opens normally."
+          else
+            NOTES="$NOTES
+
+          This build is not notarized: the first time, right-click CCBlindBar.app and choose Open."
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --title "ccblind $V" --notes "$NOTES"
