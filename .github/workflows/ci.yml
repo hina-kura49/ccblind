@@ -17,3 +17,9 @@ jobs:
       - run: pip install -e '.[dev]' ruff
       - run: ruff check src tests
       - run: pytest -q
+  menubar:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build --package-path macos/CCBlindBar
+      - run: macos/make-app.sh

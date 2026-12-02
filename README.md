@@ -37,6 +37,8 @@ ccblind --strict           # exit 1 when a warning is found
 ccblind --json             # machine-readable findings on stdout
 ccblind install            # add a pre-push hook to this repo
 ccblind uninstall          # remove it
+ccblind install --global   # watch every push in every repo (see below)
+ccblind ignore RULE-ID     # skip a rule in this repo (.ccblind.toml)
 ```
 
 Exit codes: `0` ok (findings are only printed), `1` findings with `--strict`,
@@ -44,6 +46,64 @@ Exit codes: `0` ok (findings are only printed), `1` findings with `--strict`,
 
 `ccblind install` never overwrites a pre-push hook it didn't write. If you
 already have one, add a `ccblind --strict` line to it yourself.
+
+## Watch every push (menu bar)
+
+`ccblind install --global` checks every `git push` on your machine, in every
+repository. When a push is clean, nothing happens. When it would publish an
+AI signature, the push waits and asks you first.
+
+```sh
+ccblind install --global          # sets git config --global core.hooksPath
+macos/make-app.sh                 # builds macos/CCBlindBar.app (macOS 14+)
+open macos/CCBlindBar.app         # or copy it to /Applications first
+```
+
+**How a push is checked**
+
+- ccblind looks only at what this push publishes (`remote..local`, or for a
+  new branch, the commits no remote has yet), plus the branch name.
+- Nothing found: silent, the push goes ahead.
+- Only `info` findings (e.g. a committed `CLAUDE.md`): they are listed, the push goes ahead.
+- A `warn` finding: the push pauses. The menu bar app shows a small panel with
+  the findings and two buttons, **Push anyway** and **Cancel**. No answer within
+  30 seconds means Cancel, and `git push` fails with a message saying so.
+- If the menu bar app isn't running, ccblind asks `push anyway? [y/N]` in the
+  terminal instead (30 seconds, then No). With no app and no terminal (a GUI
+  git client, a script), the push is stopped and the reason is printed.
+  Stopping is the safe default: a signature pushed by mistake can't be taken back.
+
+It never rewrites a commit. To push once without asking, use `git push --no-verify`.
+
+**The menu**
+
+- Recent pushes: repository, branch, time and findings. Each one opens the
+  repository in Finder or Terminal, and a finding can be ignored for that
+  repository ("Ignore this rule in this repo" adds it to `.ccblind.toml`,
+  creating the file if needed).
+- Watch every push: on/off for all repositories, or per repository.
+- Scan now: check the unpushed commits of any repository.
+- Open at Login.
+
+**Turning it off**
+
+```sh
+ccblind watch off                 # stop watching every repo (watch on to resume)
+ccblind watch off --here          # stop watching this repo
+ccblind uninstall --global        # remove the global hooks completely
+```
+
+Setting `core.hooksPath` makes git skip `.git/hooks`, so ccblind's hooks
+directory forwards the usual client hooks (`pre-commit`, `commit-msg`,
+`post-checkout`, `pre-push`, ...) to the repository's own ones: existing hooks
+keep working. `ccblind install --global` refuses to run if you already have a
+global `core.hooksPath`, and `uninstall --global` only removes it if it still
+points to ccblind. Repositories that set their own `core.hooksPath` (husky,
+for example) are not covered; add `ccblind hook pre-push "$@" || exit 1` to their
+pre-push hook.
+
+Everything is local files, no network: settings in `~/.config/ccblind/state.json`,
+push history and the app's questions in `~/Library/Application Support/ccblind/`.
 
 ## What it detects
 
@@ -78,6 +138,7 @@ regex = '(?i)my-bot@example\.com'
 python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
 pytest && ruff check src tests
+swift build --package-path macos/CCBlindBar   # the menu bar app
 ```
 
 ## License
