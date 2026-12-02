@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ccblind import __version__, config, git, hooks, report, rules, scan, watch
+from ccblind import __version__, app, config, git, hooks, report, rules, scan, watch
 
 # kept for anything importing them from here
 HOOK_MARK = hooks.HOOK_MARK
@@ -17,7 +17,8 @@ SUBCOMMANDS = """subcommands:
   uninstall [--global]      remove it
   watch on|off [--here]     turn watching on/off for every repo, or just this one
   watch status              show what is watched
-  ignore RULE-ID            add a rule id to this repo's .ccblind.toml"""
+  ignore RULE-ID            add a rule id to this repo's .ccblind.toml
+  app [--uninstall]         install (or update) the menu bar app from GitHub Releases, or remove it"""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -82,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_watch(rest)
         if cmd == "ignore":
             return cmd_ignore(rest)
+        if cmd == "app":
+            return app.main(rest)
         if cmd == "hook":
             if rest[:1] != ["pre-push"]:
                 print("usage: ccblind hook pre-push <remote> <url>", file=sys.stderr)

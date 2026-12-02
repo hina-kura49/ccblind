@@ -19,14 +19,42 @@ ccblind: 3 AI signatures before push
   file     agent-files-private  .claude/settings.local.json
 ```
 
-## Install
+## Quick start (macOS)
+
+1. Install the command-line tool:
+   ```sh
+   pipx install git+https://github.com/hina-kura49/ccblind
+   ```
+2. Check every `git push` on this Mac:
+   ```sh
+   ccblind install --global
+   ```
+3. Install the menu bar app and open it:
+   ```sh
+   ccblind app
+   ```
+   Or download `CCBlindBar-<version>-macOS.zip` from
+   [Releases](https://github.com/hina-kura49/ccblind/releases/latest), unzip it
+   and move CCBlindBar.app to Applications.
+
+Then turn on **Open at Login** in its menu. That's it: clean pushes go through
+silently, and a push that would publish an AI signature waits for you.
+
+CCBlindBar is signed with a Developer ID and notarized by Apple, so it opens
+normally. It needs macOS 14+ (Apple silicon or Intel). `ccblind app` downloads
+the latest release, checks its sha256, puts it in `/Applications` (or
+`~/Applications`) and opens it; run it again to update, and
+`ccblind app --uninstall` to remove it.
+
+## Install (command line only)
 
 ```sh
 pipx install git+https://github.com/hina-kura49/ccblind
 # or: pip install git+https://github.com/hina-kura49/ccblind
 ```
 
-Python 3.11+ and git. No other dependencies.
+Python 3.11+ and git. No other dependencies. Works on Linux too; only the
+menu bar app is macOS-only.
 
 ## Usage
 
@@ -39,6 +67,8 @@ ccblind install            # add a pre-push hook to this repo
 ccblind uninstall          # remove it
 ccblind install --global   # watch every push in every repo (see below)
 ccblind ignore RULE-ID     # skip a rule in this repo (.ccblind.toml)
+ccblind app                # install or update the menu bar app (macOS)
+ccblind app --uninstall    # remove it
 ```
 
 Exit codes: `0` ok (findings are only printed), `1` findings with `--strict`,
@@ -55,8 +85,7 @@ AI signature, the push waits and asks you first.
 
 ```sh
 ccblind install --global          # sets git config --global core.hooksPath
-macos/make-app.sh                 # builds macos/CCBlindBar.app (macOS 14+)
-open macos/CCBlindBar.app         # or copy it to /Applications first
+ccblind app                       # installs and opens the menu bar app (see Quick start)
 ```
 
 **How a push is checked**
@@ -102,7 +131,7 @@ points to ccblind. Repositories that set their own `core.hooksPath` (husky,
 for example) are not covered; add `ccblind hook pre-push "$@" || exit 1` to their
 pre-push hook.
 
-Everything is local files, no network: settings in `~/.config/ccblind/state.json`,
+Everything is local files, no network (only `ccblind app` talks to GitHub, to download the app): settings in `~/.config/ccblind/state.json`,
 push history and the app's questions in `~/Library/Application Support/ccblind/`.
 
 ## What it detects
@@ -139,7 +168,12 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
 pytest && ruff check src tests
 swift build --package-path macos/CCBlindBar   # the menu bar app
+macos/make-app.sh                             # builds macos/CCBlindBar.app, signed ad hoc
 ```
+
+Releases: push a `v*` tag matching `__version__`. The release workflow builds a
+universal CCBlindBar.app, signs it with the Developer ID, notarizes and staples
+it, and attaches `CCBlindBar-<version>-macOS.zip` and its `.sha256`.
 
 ## License
 
