@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -73,8 +74,21 @@ def cmd_ignore(args: list[str]) -> int:
     return 0
 
 
+MOVED_HINT = (
+    "ccblind: ccblind has moved to agent-door (https://github.com/hina-kura49/agent-door): "
+    "brew install --cask hina-kura49/tap/agent-door && agent-door guard install --global"
+)
+
+
+def moved_hint() -> None:
+    """One line on stderr: this tool is no longer developed (CCBLIND_NO_MOVED_HINT=1 hides it)."""
+    if not os.environ.get("CCBLIND_NO_MOVED_HINT"):
+        print(MOVED_HINT, file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    moved_hint()
     cmd, rest = (argv[0], argv[1:]) if argv else ("", [])
     try:
         if cmd in ("install", "uninstall"):

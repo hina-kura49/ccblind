@@ -1,5 +1,23 @@
 # ccblind
 
+> [!IMPORTANT]
+> **ccblind has moved to [agent-door](https://github.com/hina-kura49/agent-door).**
+> The push check is now `agent-door guard`, and the menu bar app is AgentDoor
+> (signed and notarized). This repository is archived and no longer developed.
+>
+> To switch:
+>
+> ```sh
+> brew install --cask hina-kura49/tap/agent-door
+> agent-door guard install --global
+> ```
+>
+> `agent-door guard install --global` takes over ccblind's global hooks and
+> settings automatically (`.ccblind.toml` and `~/.config/ccblind/config.toml`
+> keep working), so there is no need to run `ccblind uninstall --global` first.
+> Then open AgentDoor, remove CCBlindBar (`ccblind app --uninstall`, or quit it
+> and move it to the Trash) and finally `pipx uninstall ccblind`.
+
 **Find AI signatures in your commits before you push.**
 
 Coding agents leave traces: a `Co-Authored-By: Claude` trailer, a
